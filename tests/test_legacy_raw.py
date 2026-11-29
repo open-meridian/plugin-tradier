@@ -16,7 +16,7 @@ import pytest
 from meridian import edge
 
 from tradier.__main__ import Custodian, Market, Process, Trading
-from tradier.kinds import HISTORY, QUOTES, tend, windows_from
+from tradier.kinds import HISTORY, QUOTES, Store, tend, windows_from
 from tradier.raw import RawStore
 
 from conftest import at
@@ -129,3 +129,61 @@ def test_a_streams_legacy_file_is_split_by_each_lines_day(tmp_path: Path) -> Non
     assert split == {"2026-09-30": [0, 1], "2026-10-01": [2]}
     for index, line in enumerate(lines):
         assert store.get(f"{key}#{index}") == line, f"message {index} read by its old key"
+
+
+class Archive:
+    """The SDK's archive as open-meridian 0.37.1 keeps it: an index of each
+    unit archived, its files copied out, then removed from storage. A unit
+    archived already is never archived again: where it is back in storage
+    the SDK takes it for one archived before a restart removed it, and
+    removes it with no move recorded; where it is not, it refuses."""
+
+    def __init__(self, base: Path) -> None:
+        self.base = base
+        self.index: dict[str, list[int]] = {}
+        self.removed_unrecorded: list[str] = []
+        self.refused: list[str] = []
+        self.stored: list[Any] = []
+
+    async def archive_unit(self, kind: str, unit: str, **_: Any) -> None:
+        source = self.base / unit
+        if unit in self.index:
+            if source.exists():
+                self.removed_unrecorded.append(unit)
+                shutil.rmtree(source)
+                return
+            self.refused.append(unit)
+            raise ValueError(f"the unit {unit} is archived already")
+        self.index[unit] = received(source)
+        shutil.rmtree(source)
+
+
+def test_a_legacy_record_on_a_day_whose_unit_was_archived_is_archived_by_the_next_tend(
+    tmp_path: Path,
+) -> None:
+    """The upgrade day: 0.16.0 kept that day's later records in its unit,
+    since archived; that day's earlier records, kept under `raw/`, are moved
+    at a later start. They go in a unit of their own, never archived, which
+    the next tend past its window archives: none of them removed unrecorded,
+    no move refused."""
+    store = RawStore(tmp_path, tmp_path / "raw")
+    kinds = Store(tmp_path)
+    archive = Archive(tmp_path)
+    windows = windows_from({f"{QUOTES}_window_days": 7, f"{QUOTES}_past_window": "archived"})
+
+    later = at("2026-10-12", 15)
+    store.keep(f"quotes/SPY/{later}-0", {"received_at_ns": later, "body": "0.16.0's"})
+    asyncio.run(tend(archive, kinds, windows, date(2026, 10, 20)))  # type: ignore[arg-type]
+    assert list(archive.index) == [f"{QUOTES}/2026-10-12"]
+
+    earlier = at("2026-10-12", 9)
+    keep_legacy(
+        tmp_path, f"quotes/SPY/{earlier}-0.json", {"received_at_ns": earlier, "body": "0.15's"}
+    )
+    store.move_legacy()
+    assert store.get(f"quotes/SPY/{earlier}-0")["body"] == "0.15's"
+
+    asyncio.run(tend(archive, kinds, windows, date(2026, 10, 21)))  # type: ignore[arg-type]
+    assert not archive.removed_unrecorded and not archive.refused
+    assert sorted(t for times in archive.index.values() for t in times) == [earlier, later]
+    assert not list(tmp_path.glob(f"{QUOTES}/**/*.json")), "nothing of the day is left in storage"
