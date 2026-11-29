@@ -81,7 +81,7 @@ def test_a_legacy_record_older_than_its_window_is_gone_after_one_tend(
     plugin = Moves(base)
     asyncio.run(tend(plugin, process.kinds, windows_from(settings), date(2026, 10, 12)))  # type: ignore[arg-type]
 
-    assert ("archived", HISTORY, f"{HISTORY}/2026-09-01") in plugin.moved
+    assert ("archived", HISTORY, f"{HISTORY}/2026-09-01-legacy") in plugin.moved
     held = received(base / HISTORY)
     assert held == [recent], "the recent record is kept, the old one archived"
     assert not list((base / "raw").rglob("*.json*")), "nothing is left under raw/"
@@ -100,7 +100,7 @@ def test_a_row_naming_a_legacy_key_reads_its_record_before_the_move_and_after_it
     store.move_legacy()
     assert not (tmp_path / "raw" / f"{key}.json").exists()
     assert store.get(f"{key}#SPY/bid") == record, "read where it was moved"
-    assert any(held.startswith(f"{QUOTES}/2026-09-30/") for held in store.records())
+    assert any(held.startswith(f"{QUOTES}/2026-09-30-legacy/") for held in store.records())
 
     store.move_legacy()
     again = RawStore(tmp_path, tmp_path / "raw")
@@ -126,7 +126,7 @@ def test_a_streams_legacy_file_is_split_by_each_lines_day(tmp_path: Path) -> Non
         ]
         for path in tmp_path.glob(f"{QUOTES}/*/**/*.jsonl")
     }
-    assert split == {"2026-09-30": [0, 1], "2026-10-01": [2]}
+    assert split == {"2026-09-30-legacy": [0, 1], "2026-10-01-legacy": [2]}
     for index, line in enumerate(lines):
         assert store.get(f"{key}#{index}") == line, f"message {index} read by its old key"
 
@@ -181,7 +181,8 @@ def test_a_legacy_record_on_a_day_whose_unit_was_archived_is_archived_by_the_nex
         tmp_path, f"quotes/SPY/{earlier}-0.json", {"received_at_ns": earlier, "body": "0.15's"}
     )
     store.move_legacy()
-    assert store.get(f"quotes/SPY/{earlier}-0")["body"] == "0.15's"
+    moved = store.get(f"quotes/SPY/{earlier}-0")
+    assert moved is not None and moved["body"] == "0.15's"
 
     asyncio.run(tend(archive, kinds, windows, date(2026, 10, 21)))  # type: ignore[arg-type]
     assert not archive.removed_unrecorded and not archive.refused

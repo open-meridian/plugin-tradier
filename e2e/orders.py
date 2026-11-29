@@ -265,8 +265,8 @@ def run():
         return mine if sum(int(e["quantity"]) for e in mine) == 5 else None
 
     fills = until(90, unmatched, "step 2b, the order placed in Tradier's app was not reported")
-    # The simulated brokerage steps an order on each read of the orders, and
-    # custody reads them too: the 5 arrive in one fill or two.
+    # The simulated brokerage steps an order on each read connectivity makes
+    # (custody's reads step none): the 5 arrive in one fill or two.
     must(len(fills) in (1, 2), f"step 2b, its fills on no placement: {fills}")
     desk("write", "/accept?executions=" + ",".join(e["execution_id"] for e in fills))
 

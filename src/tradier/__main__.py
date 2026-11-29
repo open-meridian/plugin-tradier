@@ -100,6 +100,9 @@ class Account:
     def __init__(self, store: Store, granted: Path | None) -> None:
         self.store, self.granted = store, granted
         self.broker: Broker | None = None
+        #: Custody's client: the same as connectivity's, but on sample data,
+        #: where it reads the simulated brokerage's orders as they stand.
+        self.reader: Broker | None = None
         self.venue: TradierVenue | None = None
         self._synthetic: SyntheticBroker | None = None
         self._said: tuple[object, ...] = ()
@@ -118,11 +121,17 @@ class Account:
             self.broker = Broker(
                 self.store, None, SANDBOX, send=self._synthetic, keyless=True, synthetic=True
             )
-        elif config.credentials is not None:
+            self.reader = Broker(
+                self.store, None, SANDBOX, send=self._synthetic.viewed, keyless=True, synthetic=True
+            )
+            self.venue = TradierVenue(self.broker)
+            return True
+        if config.credentials is not None:
             base = SANDBOX if config.paper else API
             self.broker = Broker(self.store, config.credentials, base)
         else:
             self.broker = None
+        self.reader = self.broker
         self.venue = TradierVenue(self.broker) if self.broker is not None else None
         return True
 
@@ -436,7 +445,7 @@ class Custodian(Syncer):
     def __init__(self, process: Process) -> None:
         state = process.state
         super().__init__(
-            lambda: process.account.broker,
+            lambda: process.account.reader,
             paper=lambda: state.config.paper and not state.config.sample_data,
             stale_after=lambda: state.config.stale_after,
             linked=lambda number: state.scope.link_of(number) is not None,
