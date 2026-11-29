@@ -16,8 +16,11 @@ From 0.16.0 each record is kept in a unit a UTC day of its kind (kinds.py):
 past its kind's `<kind>_window_days` a day's unit is archived, kept or
 deleted as its `<kind>_past_window` says (kinds.tend). A stream's message
 goes in the unit of the day it arrived, a session spanning midnight
-continuing in the next day's file. A record kept before 0.16.0 stays where it
-was (`legacy`), read by the rows naming it, and is never moved.
+continuing in the next day's file. A record kept before 0.16.0, under `raw/`
+(`legacy`), is moved once at start into its kind's unit for the UTC day it was
+received, under `legacy/` there, a stream's file split by each line's day, so
+the windows take it too; where each went is noted (`raw-legacy.json`), and a
+row naming its old key reads it before the move and after it.
 
 Where the records live: `meridian.edge.storage_dir()` when the deployment
 grants the instance storage (`data` is an edge role), beside the account
@@ -29,6 +32,8 @@ theirs: the lake plan's Q11). No other plugin reads them.
 from __future__ import annotations
 
 import json
+import logging
+import os
 import re
 import time
 from collections.abc import Iterator
@@ -38,10 +43,18 @@ from typing import Any
 
 from .kinds import DATA_KINDS, QUOTES
 
+log = logging.getLogger("tradier.raw")
+
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 #: The kinds' own rule for a key's file (kinds.Store), so a key reads alike
 #: through either.
 _KIND_UNSAFE = re.compile(r"[^A-Za-z0-9._:-]")
+
+
+#: Where each record kept before 0.16.0 went, by its path under `raw/`: a
+#: record's new key, or a stream's runs of lines, each `[first line, new key,
+#: its first line there, how many]`.
+MOVED = "raw-legacy.json"
 
 
 def _day(received_at_ns: int) -> str:
@@ -60,8 +73,9 @@ class RawStore:
 
     def __init__(self, root: Path, legacy: Path | None = None) -> None:
         self.root = root
-        #: Where a record kept before 0.16.0 is, read and never moved.
+        #: Where a record kept before 0.16.0 was, moved from at start.
         self.legacy = legacy
+        self._moves: tuple[Path, dict[str, Any]] | None = None
 
     def _path(self, key: str) -> Path:
         parts = [_KIND_UNSAFE.sub("_", part) or "_" for part in key.split("/")]
@@ -111,17 +125,142 @@ class RawStore:
                 return record
             stream = path.with_suffix(".jsonl")
             if stream.exists() and where.isdigit():
-                lines = stream.read_text(encoding="utf-8").splitlines()
-                if int(where) < len(lines):
-                    message: dict[str, Any] = json.loads(lines[int(where)])
-                    return message
+                return _line(stream, int(where))
+        return self._moved_to(key, where)
+
+    def _moved_to(self, key: str, where: str) -> dict[str, Any] | None:
+        """A record kept before 0.16.0, where its move put it."""
+        old = self._legacy_path(key)
+        if old is None or self.legacy is None:
+            return None
+        rel = old.relative_to(self.legacy)
+        moves = self._moved()
+        went = moves.get(rel.as_posix())
+        if isinstance(went, str) and self._path(went).exists():
+            record: dict[str, Any] = json.loads(self._path(went).read_text(encoding="utf-8"))
+            return record
+        runs = moves.get(rel.with_suffix(".jsonl").as_posix())
+        if isinstance(runs, list) and where.isdigit():
+            index = int(where)
+            for first, target, there, count in runs:
+                if first <= index < first + count:
+                    stream = self._path(target).with_suffix(".jsonl")
+                    return _line(stream, there + index - first) if stream.exists() else None
         return None
+
+    def _moved(self) -> dict[str, Any]:
+        """The note of where each record kept before 0.16.0 went."""
+        path = self.root / MOVED
+        if self._moves is None or self._moves[0] != path:
+            try:
+                held = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+            except (OSError, ValueError):
+                held = {}
+            self._moves = (path, held if isinstance(held, dict) else {})
+        return self._moves[1]
+
+    def move_legacy(self) -> int:
+        """Once at start: each record kept before 0.16.0 under `legacy` moved
+        into its kind's unit for the UTC day it was received
+        (`<kind>/<day>/legacy/<its old key>`), a stream's file split into one
+        file a day by each line's, so the windows take them. Where each went
+        is noted first (`raw-legacy.json`), then each file is renamed, or its
+        days written whole, before the old one is removed: a move cut short is
+        made again at the next start, and a row naming an old key reads it
+        throughout. Says how many files moved."""
+        if self.legacy is None or not self.legacy.is_dir():
+            return 0
+        found = sorted(
+            p for p in self.legacy.rglob("*") if p.is_file() and p.suffix in (".json", ".jsonl")
+        )
+        if not found:
+            return 0
+        moves = dict(self._moved())
+        plans: list[tuple[Path, dict[str, list[str]]]] = []
+        for path in found:
+            rel = path.relative_to(self.legacy).as_posix()
+            kind = DATA_KINDS.get(rel.partition("/")[0], QUOTES)
+            stem = rel[: -len(path.suffix)]
+            text = path.read_text(encoding="utf-8")
+            if path.suffix == ".json":
+                moves[rel] = f"{kind}/{_day(_received(text, path))}/legacy/{stem}"
+                plans.append((path, {}))
+                continue
+            runs: list[list[Any]] = []
+            parts: dict[str, list[str]] = {}
+            for index, line in enumerate(text.splitlines()):
+                target = f"{kind}/{_day(_received(line, path))}/legacy/{stem}"
+                lines = parts.setdefault(target, [])
+                if runs and runs[-1][1] == target and runs[-1][0] + runs[-1][3] == index:
+                    runs[-1][3] += 1
+                else:
+                    runs.append([index, target, len(lines), 1])
+                lines.append(line)
+            moves[rel] = runs
+            plans.append((path, parts))
+        note = self.root / MOVED
+        _write(note, json.dumps(moves, indent=1, sort_keys=True))
+        self._moves = (note, moves)
+        for path, parts in plans:
+            try:
+                if path.suffix == ".json":
+                    target = self._path(moves[path.relative_to(self.legacy).as_posix()])
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(path, target)
+                    continue
+                for target_key, lines in parts.items():
+                    target = self._path(target_key).with_suffix(".jsonl")
+                    _write(target, "".join(line + "\n" for line in lines))
+                path.unlink()
+            except FileNotFoundError:
+                # Another process of the instance moved it first.
+                continue
+        for directory in sorted(
+            (d for d in self.legacy.rglob("*") if d.is_dir()), key=lambda d: -len(d.parts)
+        ):
+            _remove_if_empty(directory)
+        _remove_if_empty(self.legacy)
+        log.info("moved %d raw record files kept before 0.16.0 into their kinds", len(plans))
+        return len(plans)
 
     def records(self) -> Iterator[str]:
         """The key of each record of the data side's kinds in storage."""
         for kind in sorted(set(DATA_KINDS.values())):
             for path in sorted((self.root / kind).rglob("*.json*")):
                 yield str(path.relative_to(self.root).with_suffix(""))
+
+
+def _line(stream: Path, index: int) -> dict[str, Any] | None:
+    """One message of a stream's file, by its index."""
+    lines = stream.read_text(encoding="utf-8").splitlines()
+    if index >= len(lines):
+        return None
+    message: dict[str, Any] = json.loads(lines[index])
+    return message
+
+
+def _received(text: str, path: Path) -> int:
+    """When a record, or a stream's line, was received: as it says, or where it
+    does not read, when its file was last written."""
+    try:
+        return int(json.loads(text)["received_at_ns"])
+    except (ValueError, KeyError, TypeError):
+        return path.stat().st_mtime_ns
+
+
+def _write(path: Path, text: str) -> None:
+    """A file written whole, or not at all: beside it, then renamed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(f".{path.name}.{os.getpid()}.partial")
+    partial.write_text(text, encoding="utf-8")
+    os.replace(partial, path)
+
+
+def _remove_if_empty(directory: Path) -> None:
+    try:
+        directory.rmdir()
+    except OSError:
+        pass
 
 
 class StreamLog:

@@ -281,9 +281,14 @@ class Process:
         if granted is not None:
             # From 0.16.0 the data side's records are kept in its kinds'
             # units beside the account side's (kinds.py); those kept before,
-            # under `raw/`, are read where they are.
+            # under `raw/`, are moved into them once, here, so the windows
+            # take them, and still read by the keys rows name (raw.py).
             self.store.root = granted
             self.store.legacy = granted / "raw"
+            try:
+                self.store.move_legacy()
+            except (OSError, ValueError) as failed:
+                log.warning("the raw records kept before 0.16.0 were not moved: %s", failed)
             self.kinds.base = granted
         self.account.granted = granted
         market = self.state.lake

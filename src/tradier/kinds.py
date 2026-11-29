@@ -37,9 +37,9 @@ Past its kind's window a unit is archived, kept or deleted as the kind's
 `<kind>_past_window` setting says, through the SDK (`tend`), which records
 each move before anything is removed; a unit still being written (today's,
 this month's) is never moved. What storage holds of each kind is said on
-every heartbeat (`plugin.stored`). The data side's records kept before 0.16.0
-stay where they were (`raw/`), still read by the rows naming them, and are
-not moved.
+every heartbeat (`plugin.stored`). The data side's records kept before 0.16.0,
+under `raw/`, are moved once at start into their kind's unit for the UTC day
+each was received (raw.py), so the windows take them too.
 
 Where the records live: `meridian.edge.storage_dir()` where the deployment
 grants storage; a temporary directory otherwise, which a restart loses.
