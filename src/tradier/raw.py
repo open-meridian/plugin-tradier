@@ -31,6 +31,7 @@ theirs: the lake plan's Q11). No other plugin reads them.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -204,13 +205,13 @@ class RawStore:
         for path, parts in plans:
             try:
                 if path.suffix == ".json":
-                    target = self._path(moves[path.relative_to(self.legacy).as_posix()])
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    os.replace(path, target)
+                    dest = self._path(moves[path.relative_to(self.legacy).as_posix()])
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(path, dest)
                     continue
                 for target_key, lines in parts.items():
-                    target = self._path(target_key).with_suffix(".jsonl")
-                    _write(target, "".join(line + "\n" for line in lines))
+                    dest = self._path(target_key).with_suffix(".jsonl")
+                    _write(dest, "".join(line + "\n" for line in lines))
                 path.unlink()
             except FileNotFoundError:
                 # Another process of the instance moved it first.
@@ -257,10 +258,8 @@ def _write(path: Path, text: str) -> None:
 
 
 def _remove_if_empty(directory: Path) -> None:
-    try:
+    with contextlib.suppress(OSError):
         directory.rmdir()
-    except OSError:
-        pass
 
 
 class StreamLog:
