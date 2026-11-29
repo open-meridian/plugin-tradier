@@ -1,6 +1,6 @@
-"""The kinds of raw record the account side keeps, and their windows
-(contract v16; meridian-design spec/an-edge-plugins-older-records-move-to-the-
-archive), from 0.6.0.
+"""The kinds of raw record the plugin keeps, and their windows (contract v16;
+meridian-design spec/an-edge-plugins-older-records-move-to-the-archive): the
+account side's from 0.6.0, the data side's from 0.16.0.
 
 Custody (from 0.7.0) and connectivity keep what Tradier's brokerage API
 said, as its bytes arrived, before anything is converted from it
@@ -19,6 +19,17 @@ said, as its bytes arrived, before anything is converted from it
   month (`trading/2026-10/`); seven years by default (2555 days), as
   SnapTrade's.
 
+The data side (raw.py) keeps Tradier's market data in three more, each in a
+unit per UTC day, from 0.16.0:
+
+- `chains` ("Option chains"): each underlying's expirations and each
+  expiration's chain; 7 days by default.
+- `history` ("Price history"): each listing's daily history and each month's
+  market calendar; 30 days by default.
+- `quotes` ("Quotes"): each read of the latest quotes, each stream session's
+  start, and the stream's messages, a line each in the unit of the day it
+  arrived; 7 days by default.
+
 A record's key is its path, `<kind>/<unit>/<name>`, which a row's
 `RawRecordRef` names, then `#` and where in the record it points.
 
@@ -26,8 +37,9 @@ Past its kind's window a unit is archived, kept or deleted as the kind's
 `<kind>_past_window` setting says, through the SDK (`tend`), which records
 each move before anything is removed; a unit still being written (today's,
 this month's) is never moved. What storage holds of each kind is said on
-every heartbeat (`plugin.stored`). The data role's raw responses stay where
-0.5.0 kept them (raw.py), apart from these.
+every heartbeat (`plugin.stored`). The data side's records kept before 0.16.0
+stay where they were (`raw/`), still read by the rows naming them, and are
+not moved.
 
 Where the records live: `meridian.edge.storage_dir()` where the deployment
 grants storage; a temporary directory otherwise, which a restart loses.
@@ -51,15 +63,38 @@ from meridian.v1 import sidecar_pb2
 log = logging.getLogger("tradier.kinds")
 
 RESPONSES, ACTIVITY, TRADING = "responses", "activity", "trading"
+#: The data side's kinds (raw.py), from 0.16.0.
+CHAINS, HISTORY, QUOTES = "chains", "history", "quotes"
 #: How long each kind stays in storage by default, in days.
-DEFAULT_WINDOWS = {RESPONSES: 30, ACTIVITY: 2555, TRADING: 2555}
+DEFAULT_WINDOWS = {
+    RESPONSES: 30,
+    ACTIVITY: 2555,
+    TRADING: 2555,
+    CHAINS: 7,
+    HISTORY: 30,
+    QUOTES: 7,
+}
 #: Which kinds are kept in a unit per month; the rest per day.
 MONTHLY = frozenset({ACTIVITY, TRADING})
 KINDS = (
     RecordKind(RESPONSES, "Raw responses", window_days=DEFAULT_WINDOWS[RESPONSES]),
     RecordKind(ACTIVITY, "Reported activity", window_days=DEFAULT_WINDOWS[ACTIVITY]),
     RecordKind(TRADING, "Trading", window_days=DEFAULT_WINDOWS[TRADING]),
+    RecordKind(CHAINS, "Option chains", window_days=DEFAULT_WINDOWS[CHAINS]),
+    RecordKind(HISTORY, "Price history", window_days=DEFAULT_WINDOWS[HISTORY]),
+    RecordKind(QUOTES, "Quotes", window_days=DEFAULT_WINDOWS[QUOTES]),
 )
+#: The data side's kind of each call it keeps (raw.py), by the call's name:
+#: the first part of the key the client keeps it under.
+DATA_KINDS = {
+    "chains": CHAINS,
+    "expirations": CHAINS,
+    "history": HISTORY,
+    "calendar": HISTORY,
+    "quotes": QUOTES,
+    "session": QUOTES,
+    "stream": QUOTES,
+}
 #: What is done past a window: the SDK's three choices.
 ARCHIVED, KEPT, DELETED = "archived", "kept", "deleted"
 
@@ -160,11 +195,8 @@ class Store:
             if not held.is_dir() or not pattern.match(held.name):
                 continue
             stamps: list[int] = []
-            for path in held.rglob("*.json"):
-                try:
-                    stamps.append(int(json.loads(path.read_text("utf-8"))["received_at_ns"]))
-                except (OSError, ValueError, KeyError, TypeError):
-                    continue
+            for path in held.rglob("*.json*"):
+                stamps.extend(_received(path))
             if not stamps:
                 continue
             found.append(
@@ -178,6 +210,25 @@ class Store:
                 )
             )
         return found
+
+
+def _received(path: Path) -> list[int]:
+    """When each record in a file was received: a stream's file holds one a
+    line (raw.py), any other file one. One that does not read is skipped."""
+    if path.suffix not in (".json", ".jsonl"):
+        return []
+    try:
+        text = path.read_text("utf-8")
+        held = text.splitlines() if path.suffix == ".jsonl" else [text]
+        found: list[int] = []
+        for record in held:
+            try:
+                found.append(int(json.loads(record)["received_at_ns"]))
+            except (ValueError, KeyError, TypeError):
+                continue
+        return found
+    except OSError:
+        return []
 
 
 def _ends(kind: str, name: str) -> date:

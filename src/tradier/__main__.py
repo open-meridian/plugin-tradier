@@ -188,8 +188,8 @@ async def read_licences(role: Any, state: State) -> None:
 class Process:
     """What the plugin's role classes share: the state the pages read, the
     raw records, the account's client, the settings applied, and the work
-    no one role owns -- the latency reported and the health said by the
-    first class started, the account scope followed and the kinds tended by
+    no one role owns -- the latency reported, the health said and the
+    kinds tended by the first class started, the account scope followed by
     the first of custody and connectivity started."""
 
     def __init__(self) -> None:
@@ -279,7 +279,11 @@ class Process:
         granted = edge.storage_dir()
         self.granted = granted
         if granted is not None:
-            self.store.root = granted / "raw"
+            # From 0.16.0 the data side's records are kept in its kinds'
+            # units beside the account side's (kinds.py); those kept before,
+            # under `raw/`, are read where they are.
+            self.store.root = granted
+            self.store.legacy = granted / "raw"
             self.kinds.base = granted
         self.account.granted = granted
         market = self.state.lake
@@ -295,9 +299,9 @@ class Process:
         self.opened = False
 
     def started(self, role: Any) -> None:
-        """A class started: the first reports the latency and says the
-        health; the first of custody and connectivity follows the account
-        scope and tends the kinds."""
+        """A class started: the first reports the latency, says the health
+        and tends the kinds; the first of custody and connectivity follows
+        the account scope."""
         self.open_storage()
         if self.latency.role is None:
             self.latency.role = role
@@ -310,9 +314,11 @@ class Process:
         """The work `role` owns of what the classes share (see `started`)."""
         work: list[Coroutine[Any, Any, None]] = []
         if role is self.first:
-            work += [self.latency.run(), self._health()]
+            # Every role keeps raw records of the kinds (from 0.16.0 the data
+            # side's too), so the first class started tends them all.
+            work += [self.latency.run(), self._health(), self._tend()]
         if role is self.desk:
-            work += [self._scope(), self._tend()]
+            work += [self._scope()]
         if work:
             await asyncio.gather(*work)
 
