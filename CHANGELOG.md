@@ -6,8 +6,10 @@
 - Each is tended past its window as the account side's kinds are: archived, kept or deleted, as the admin sets it.
 - Defaults: `chains` 7 days, `history` 30 days, `quotes` 7 days; the Summary says what each holds.
 - A stream's messages roll to the next day's unit at midnight UTC.
-- Records kept before this version, under `raw/`, are moved once at start into their kind's unit for the day each was received, a stream's file split by day, and still read by their old keys.
+- Records kept before this version, under `raw/`, are moved once at start into a unit of their kind's own for the day each was received (`<day>-legacy`), so the windows take them even where that day's unit is archived already, a stream's file split by day, and still read by their old keys.
 - Tests: a run past the window holds no raw record older than it; a stream message is kept in its day's unit.
+- On sample data, custody reads the simulated brokerage's orders without stepping them, so connectivity sees every fill whenever the two reads fall.
+- Tests: custody's read of the orders steps none; a legacy record on a day whose unit is archived is archived by the next tend.
 - Tests: a legacy record past its window is gone after one tend; a legacy key reads before and after the move; a legacy stream file is split by day.
 
 ## 0.15.3

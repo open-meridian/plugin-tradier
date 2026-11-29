@@ -17,9 +17,10 @@ past its kind's `<kind>_window_days` a day's unit is archived, kept or
 deleted as its `<kind>_past_window` says (kinds.tend). A stream's message
 goes in the unit of the day it arrived, a session spanning midnight
 continuing in the next day's file. A record kept before 0.16.0, under `raw/`
-(`legacy`), is moved once at start into its kind's unit for the UTC day it was
-received, under `legacy/` there, a stream's file split by each line's day, so
-the windows take it too; where each went is noted (`raw-legacy.json`), and a
+(`legacy`), is moved once at start into a unit of its kind's own for the UTC
+day it was received (`<day>-legacy`), a stream's file split by each line's
+day, so the windows take it too, even where that day's unit is archived
+already; where each went is noted (`raw-legacy.json`), and a
 row naming its old key reads it before the move and after it.
 
 Where the records live: `meridian.edge.storage_dir()` when the deployment
@@ -42,7 +43,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .kinds import DATA_KINDS, QUOTES
+from .kinds import DATA_KINDS, LEGACY, QUOTES
 
 log = logging.getLogger("tradier.raw")
 
@@ -60,6 +61,14 @@ MOVED = "raw-legacy.json"
 
 def _day(received_at_ns: int) -> str:
     return datetime.fromtimestamp(received_at_ns // 1_000_000_000, UTC).strftime("%Y-%m-%d")
+
+
+def legacy_unit(received_at_ns: int) -> str:
+    """The unit a record kept before 0.16.0 is moved into: one of its own
+    for the UTC day it was received (`2026-10-12-legacy`), beside that day's
+    unit. Never a unit 0.16.0 kept records in: on the day it was installed
+    that unit may be archived already, and a unit is archived once."""
+    return f"{_day(received_at_ns)}{LEGACY}"
 
 
 def kept_as(key: str, received_at_ns: int) -> str:
@@ -162,8 +171,8 @@ class RawStore:
 
     def move_legacy(self) -> int:
         """Once at start: each record kept before 0.16.0 under `legacy` moved
-        into its kind's unit for the UTC day it was received
-        (`<kind>/<day>/legacy/<its old key>`), a stream's file split into one
+        into a unit of its own for the UTC day it was received
+        (`<kind>/<day>-legacy/<its old key>`), a stream's file split into one
         file a day by each line's, so the windows take them. Where each went
         is noted first (`raw-legacy.json`), then each file is renamed, or its
         days written whole, before the old one is removed: a move cut short is
@@ -184,13 +193,13 @@ class RawStore:
             stem = rel[: -len(path.suffix)]
             text = path.read_text(encoding="utf-8")
             if path.suffix == ".json":
-                moves[rel] = f"{kind}/{_day(_received(text, path))}/legacy/{stem}"
+                moves[rel] = f"{kind}/{legacy_unit(_received(text, path))}/{stem}"
                 plans.append((path, {}))
                 continue
             runs: list[list[Any]] = []
             parts: dict[str, list[str]] = {}
             for index, line in enumerate(text.splitlines()):
-                target = f"{kind}/{_day(_received(line, path))}/legacy/{stem}"
+                target = f"{kind}/{legacy_unit(_received(line, path))}/{stem}"
                 lines = parts.setdefault(target, [])
                 if runs and runs[-1][1] == target and runs[-1][0] + runs[-1][3] == index:
                     runs[-1][3] += 1

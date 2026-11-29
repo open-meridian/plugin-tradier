@@ -34,8 +34,10 @@ the history lists from the day after, as Tradier's is updated nightly; the
 positions (each with its cost basis) and the cash are what the fills, the
 deposit and the dividend come to, a bust taking its fill back.
 
-How it works an order, each read of the account's orders taking it one step
-on, so a test and the e2e see every state:
+How it works an order, each read of the account's orders connectivity makes
+taking it one step on, so a test and the e2e see every state; custody reads
+them through `viewed`, as they stand, so its reads never step an order
+between connectivity's:
 
 - placed: `{"order": {"id": <n>, "status": "ok"}}`, the order `open`, its
   tag as given;
@@ -246,8 +248,21 @@ class SyntheticBroker:
             raise
         self._stamp = self._mtime()
 
-    def __call__(
+    def viewed(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
+    ) -> Response:
+        """The same brokerage, its orders read as they stand: custody's
+        reads, which step no order."""
+        return self(method, url, headers, body, steps=False)
+
+    def __call__(
+        self,
+        method: str,
+        url: str,
+        headers: Mapping[str, str],
+        body: bytes | None,
+        *,
+        steps: bool = True,
     ) -> Response:
         parsed = urllib.parse.urlparse(url)
         path = parsed.path.removeprefix("/v1")
@@ -288,9 +303,10 @@ class SyntheticBroker:
             return _refused(400, "Invalid Parameter: account_id")
         rest = path.removeprefix(prefix).strip("/")
         if method == "GET" and not rest:
-            for order in self.held["orders"]:
-                self._step(order)
-            self._save()
+            if steps:
+                for order in self.held["orders"]:
+                    self._step(order)
+                self._save()
             shown = [
                 {k: v for k, v in o.items() if k != "reads_filled"} for o in self.held["orders"]
             ]

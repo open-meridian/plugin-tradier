@@ -38,8 +38,9 @@ Past its kind's window a unit is archived, kept or deleted as the kind's
 each move before anything is removed; a unit still being written (today's,
 this month's) is never moved. What storage holds of each kind is said on
 every heartbeat (`plugin.stored`). The data side's records kept before 0.16.0,
-under `raw/`, are moved once at start into their kind's unit for the UTC day
-each was received (raw.py), so the windows take them too.
+under `raw/`, are moved once at start into a unit of their kind's own for
+the UTC day each was received (`<day>-legacy`, raw.py), so the windows take
+them too.
 
 Where the records live: `meridian.edge.storage_dir()` where the deployment
 grants storage; a temporary directory otherwise, which a restart loses.
@@ -99,7 +100,9 @@ DATA_KINDS = {
 ARCHIVED, KEPT, DELETED = "archived", "kept", "deleted"
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._:-]")
-_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+#: A unit of the records kept before 0.16.0, a day's own (raw.py).
+LEGACY = "-legacy"
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}(?:-legacy)?$")
 _MONTH = re.compile(r"^\d{4}-\d{2}$")
 
 
@@ -234,7 +237,7 @@ def _received(path: Path) -> list[int]:
 def _ends(kind: str, name: str) -> date:
     """The last day a unit takes records on."""
     if kind not in MONTHLY:
-        return date.fromisoformat(name)
+        return date.fromisoformat(name.removesuffix(LEGACY))
     first = date.fromisoformat(f"{name}-01")
     following = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
     return following - timedelta(days=1)

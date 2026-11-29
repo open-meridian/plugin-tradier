@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from meridian.operations import as_decimal
 from meridian.plugin.v1 import operations_pb2 as ops
@@ -16,6 +17,7 @@ from meridian.roles.connectivity import Sent, Watched, execution_id, fill_price
 from meridian.suites import Recorder
 
 from tradier import synthetic_broker
+from tradier.kinds import Store
 from tradier.synthetic_broker import SyntheticBroker
 from trading_cases import CODE, Rig, asking, clock, placement
 
@@ -373,3 +375,38 @@ def test_the_environment_is_read_from_the_host_the_brokerage_api_is_called_at(
     assert reached(SANDBOX) == "sandbox"
     assert reached(API) == "live"
     assert reached("https://sandbox.example.com/v1") == ""
+
+
+def test_custodys_read_of_the_orders_steps_no_order(tmp_path: Path) -> None:
+    """On sample data the simulated brokerage steps an order on each read
+    connectivity makes; custody reads the orders as they stand. So custody
+    reading between a placement and connectivity's first read takes no step,
+    and connectivity still sees the order fill in two (the e2e's step 2 went
+    red when custody's read came first and connectivity saw one fill of 10)."""
+    from tradier.__main__ import Account
+    from tradier.settings import Config
+
+    account = Account(Store(tmp_path), tmp_path)
+    account.use(Config(sample_data=True))
+    assert account.broker is not None and account.reader is not None
+    form = {
+        "class": "equity",
+        "symbol": "AAPL",
+        "side": "buy",
+        "quantity": "10",
+        "type": "limit",
+        "price": "230",
+        "duration": "day",
+        "tag": "PLC-RACE",
+    }
+    account.broker.place(synthetic_broker.ACCOUNT_NUMBER, form)
+
+    def filled(answer: Any) -> str:
+        orders = answer.value["orders"]["order"]
+        orders = orders if isinstance(orders, list) else [orders]
+        (order,) = [o for o in orders if o.get("tag") == "PLC-RACE"]
+        return str(order["exec_quantity"])
+
+    assert filled(account.reader.orders(synthetic_broker.ACCOUNT_NUMBER)) == "0"
+    seen = [filled(account.broker.orders(synthetic_broker.ACCOUNT_NUMBER)) for _ in range(2)]
+    assert seen == ["4", "10"]
