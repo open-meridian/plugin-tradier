@@ -323,7 +323,8 @@ def test_several_identical_polls_keep_one_raw_chain(tmp_path: Path) -> None:
     assert lake.chains.read_count == 12
     raw = tmp_path / "raw"
     for expiry in ("2026-10-16", "2026-11-20"):
-        assert len(list((raw / "chains" / "SPY" / expiry).glob("*.json"))) == 1, expiry
+        # Kept in the `chains` kind's unit for the day (0.16.0).
+        assert len(list(raw.glob(f"chains/*/chains/SPY/{expiry}/*.json"))) == 1, expiry
     store = lake.source.tradier.store
     named = [
         row.meta.raw.key

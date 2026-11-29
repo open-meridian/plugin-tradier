@@ -90,6 +90,27 @@ SDK, CLI 0.1.52 and core v28 (8def82a), by tag and digest.
   refusal or a rate limit is kept every time; after a restart, or where the
   last record is no longer in storage, the next answer is kept. The rows
   the lake receives are unchanged.
+- How long the market data's raw records are kept is the deployment
+  admin's, as for the accounts' (from 0.16.0): each answer is kept under
+  one of three kinds, `chains` (option chains and their expirations, 7 days
+  by default), `history` (daily history and the market calendar, 30 days)
+  and `quotes` (quotes, the stream's session and its messages, 7 days), in a
+  unit a UTC day. Past its window a day's unit is archived, kept or
+  deleted, as the kind's `<kind>_past_window` setting says, through the
+  SDK, and the Summary says what each kind holds. Records kept before
+  0.16.0, under `raw/`, are still read, and are not moved.
+- What a day keeps at the defaults, from the synthetic recordings (a real
+  account's answers are larger; the account holder's own recording sizes
+  them): a quote answer is about 0.8 KB, read once a minute for each
+  standing want of `live`, about 1.2 MB a day and 8 MB over its window; a
+  chain about 1.5 to 3 KB an expiration (a real chain of a few hundred
+  strikes is some hundred KB), read as often as once a minute and kept only
+  when it changed, so at most about 4 MB a day an expiration, 30 MB over
+  its window; a day's history about 0.5 KB a subject, and a month's
+  calendar about 2 KB; a stream message about 0.1 KB.
+- Keeping none is not offered yet: every row the lake receives from the
+  SDK's listings feed must name the raw record it came from, so the
+  shortest window, a day, is the least kept.
 - Each row under its own record's key: where the deployment holds two
   records of one listing (one Tradier's, one a custodian's, not yet merged),
   each record's rows are its own, the key naming the record

@@ -108,7 +108,7 @@ def test_an_unchanged_chain_is_kept_once_and_named_again(tmp_path: Path) -> None
         return tradier.chain("SPY", "2026-10-16").raw_key
 
     def kept() -> list[Path]:
-        return sorted((tmp_path / "chains" / "SPY" / "2026-10-16").glob("*.json"))
+        return sorted(tmp_path.glob("chains/*/chains/SPY/2026-10-16/*.json"))
 
     first = [poll() for _ in range(3)]
     assert len(set(first)) == 1 and len(kept()) == 1

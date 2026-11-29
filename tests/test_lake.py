@@ -67,7 +67,9 @@ async def test_a_close_is_its_bars_close_exactly_on_its_new_york_day(tmp_path: P
     assert [(t.kind, t.at_ns) for t in meta.source_times] == [
         (ops.SOURCE_TIME_KIND_PUBLISHED, at("2026-10-08", 16))
     ]
-    assert meta.raw.key.startswith("history/SPY/") and meta.raw.key.endswith("#0")
+    # Kept in the `history` kind's unit for the day it was read (0.16.0).
+    assert meta.raw.key.startswith("history/2026-10-10/history/SPY/")
+    assert meta.raw.key.endswith("#0")
 
 
 async def test_a_bar_states_no_vwap_or_trade_count_as_tradier_states_none(tmp_path: Path) -> None:

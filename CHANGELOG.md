@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The market data's raw records are kept under three kinds, `chains`, `history` and `quotes`, a unit a UTC day each.
+- Each is tended past its window as the account side's kinds are: archived, kept or deleted, as the admin sets it.
+- Defaults: `chains` 7 days, `history` 30 days, `quotes` 7 days; the Summary says what each holds.
+- A stream's messages roll to the next day's unit at midnight UTC.
+- Records kept before this version, under `raw/`, are still read and are not moved.
+- Tests: a run past the window holds no raw record older than it; a stream message is kept in its day's unit.
+
 ## 0.15.3
 
 SDK 0.37.0: waits for a lost sidecar; its storage is read once registered,

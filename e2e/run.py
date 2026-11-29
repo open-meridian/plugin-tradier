@@ -228,7 +228,7 @@ def run():
     row = close[0]
     must(same(row["amount"], "573.86") and row["currency_code"] in ("USD", "") and row["venue_id"] == ""
          and row["business_date"] == DAY and row["published"] and row["version"] == 1
-         and row["row_key"] == f"SPY:1d:2026-10-08@{spy}" and row["raw"].startswith("history/SPY/"),
+         and row["row_key"] == f"SPY:1d:2026-10-08@{spy}" and row["raw"].startswith("history/") and "/history/SPY/" in row["raw"],
          f"step 3, SPY's close as recorded: {row}")
 
     # 4. A share class: the close and the bar.

@@ -27,7 +27,8 @@ def test_storage_read_once_registered(tmp_path: Path, monkeypatch: pytest.Monkey
     process.open_storage()
     shard = tmp_path / "shard-1"
     assert process.granted == shard
-    assert process.store.root == shard / "raw"
+    assert process.store.root == shard
+    assert process.store.legacy == shard / "raw"
     assert process.kinds.base == shard
     assert process.account.granted == shard
     assert market.products.path == shard / "products.json"
@@ -35,5 +36,6 @@ def test_storage_read_once_registered(tmp_path: Path, monkeypatch: pytest.Monkey
     process.stopped()
     monkeypatch.setattr(edge, "_serving", (0, 2))
     process.open_storage()
-    assert process.store.root == tmp_path / "shard-0" / "raw"
+    assert process.store.root == tmp_path / "shard-0"
+    assert process.store.legacy == tmp_path / "shard-0" / "raw"
     assert market.products.path == tmp_path / "shard-0" / "products.json"
