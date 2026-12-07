@@ -22,7 +22,7 @@ It is the second half of the retail pair, beside
 [meridian-alpaca](https://github.com/open-meridian/plugin-alpaca): both
 pass the same suites of the SDK, unchanged.
 
-**Status:** 0.15.2, on open-meridian 0.36.3 (contract 30: each dataset's
+**Status:** 0.16.0, on open-meridian 0.38.0, contract 31 (from contract 30, each dataset's
 terms and pricing in words, and how a gap in it is recovered; a row key's
 valid time fixed, below; an option chain's raw record kept only when the
 chain changed): one class for
@@ -46,7 +46,7 @@ reached on its venue catalogue, the agents' demo-only guard's second key;
 its whole declaration, and its documentation in [docs/](docs/), which a
 deployment shows on its Documentation tab; the daily dataset names the US
 equity calendar (contract 24's `calendar_id`). Its pins are the released
-SDK, CLI 0.1.52 and core v28 (8def82a), by tag and digest.
+SDK, CLI 0.1.65 and core v31 (31c7ce7), by tag and digest.
 
 ## What it serves
 
