@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
+- SDK 0.38.0, contract 31: runs on a core of contract 31, which refuses older plugins.
 - The market data's raw records are kept under three kinds, `chains`, `history` and `quotes`, a unit a UTC day each.
 - Each is tended past its window as the account side's kinds are: archived, kept or deleted, as the admin sets it.
 - Defaults: `chains` 7 days, `history` 30 days, `quotes` 7 days; the Summary says what each holds.
