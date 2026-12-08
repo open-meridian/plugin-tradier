@@ -58,7 +58,7 @@ from meridian.roles.connectivity import Trader
 from meridian.roles.data import option_chains
 
 from .broker import Broker
-from .convert import spelled
+from .convert import TICKER_VENUES, spelled, tradier_symbol
 from .custody import MARKET_ZONE, Syncer
 from .declaration import DECLARATION, PORT
 from .kinds import Store, tend, windows_from
@@ -479,7 +479,15 @@ class Custodian(Syncer):
 
 class Trading(Trader):
     """The connectivity role's class: the SDK's `Trader` against Tradier (or
-    the simulated brokerage), the account's orders read on a poll."""
+    the simulated brokerage), the account's orders read on a poll. A record
+    holding no `symbol` is placed by its `ticker` under the first of
+    `ticker_venues` it holds one under, a share class as Tradier spells it."""
+
+    ticker_venues = TICKER_VENUES
+
+    def symbol_of_ticker(self, ticker: str, venue: str) -> str:
+        """The ticker as Tradier spells it: a share class after a slash."""
+        return tradier_symbol(spelled(ticker) or ticker)
 
     def __init__(self, process: Process) -> None:
         state, account = process.state, process.account

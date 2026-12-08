@@ -66,7 +66,7 @@ from meridian.roles.data.quality import EdgeChecks
 
 from . import conditions
 from .chains import OPTIONS, OPTIONS_DELAYED, Chains
-from .convert import SOURCE
+from .convert import SOURCE, TICKER_VENUES
 
 #: The live kind delayed 15 minutes: the developer sandbox's (ruling 551).
 LIVE_DELAYED = "live_delayed"
@@ -90,6 +90,7 @@ class Lake(listings.Feed):
 
     source_name = SOURCE
     history_from = HISTORY_FROM
+    ticker_venues = TICKER_VENUES
     settles_declines = False
 
     def __init__(self, *args: Any, series_path: Path | None = None, **kwargs: Any) -> None:
