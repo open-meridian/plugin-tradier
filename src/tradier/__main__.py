@@ -517,6 +517,16 @@ class Trading(Trader):
         self.process.stopped()
         await super().on_stop()
 
+    async def poll(self) -> None:
+        """The SDK's poll; then what Tradier refused of its reads, which the
+        poll's own count of the placements does not carry, said on
+        Connection's Trading until a read of it is answered."""
+        await super().poll()
+        venue = self.process.account.venue
+        said = venue.said_unread() if venue is not None else ""
+        if said and not self.shown.error:
+            self.shown.error = said
+
     async def run(self) -> None:
         await asyncio.gather(super().run(), self.process.shared(self))
 

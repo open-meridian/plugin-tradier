@@ -175,6 +175,29 @@ class TradierVenue:
         )
         self._accounts: tuple[str, ...] = ()
         self._read_at: datetime | None = None
+        #: What Tradier last refused or left unanswered of the reads a poll
+        #: makes -- the accounts (""), or an account's orders, by its code --
+        #: until a read of it is answered: Connection's Trading says it.
+        self.unread: dict[str, str] = {}
+
+    def said_unread(self) -> str:
+        """The reads Tradier refused, as Connection's Trading says them."""
+        return "; ".join(
+            f"{code}: the orders were not read: {why}"
+            if code
+            else f"the accounts were not read: {why}"
+            for code, why in sorted(self.unread.items())
+        )
+
+    def _read(self, about: str, work: Callable[[], Any]) -> Any:
+        """A read a poll makes, its refusal kept until one is answered."""
+        try:
+            answer = self._asking(work)
+        except (VenueRefused, VenueUnanswered) as failed:
+            self.unread[about] = str(failed)
+            raise
+        self.unread.pop(about, None)
+        return answer
 
     def _asking(self, work: Callable[[], Any]) -> Any:
         try:
@@ -190,7 +213,7 @@ class TradierVenue:
         now = self.broker.now()
         if self._accounts and self._read_at and now - self._read_at < ACCOUNTS_READ_AGAIN:
             return self._accounts
-        answer = self._asking(self.broker.profile)
+        answer = self._read("", self.broker.profile)
         self._accounts = tuple(
             str(each.get("account_number"))
             for each in listed(answer.value, "profile", "account")
@@ -239,7 +262,7 @@ class TradierVenue:
         )
 
     def orders(self, code: str) -> tuple[list[VenueOrder], str]:
-        answer = self._asking(lambda: self.broker.orders(code))
+        answer = self._read(code, lambda: self.broker.orders(code))
         return [order_of(each) for each in listed(answer.value, "orders", "order")], answer.raw_key
 
     def cancel(self, code: str, order_id: str) -> str:
