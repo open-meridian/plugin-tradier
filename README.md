@@ -22,7 +22,7 @@ It is the second half of the retail pair, beside
 [meridian-alpaca](https://github.com/open-meridian/plugin-alpaca): both
 pass the same suites of the SDK, unchanged.
 
-**Status:** 0.16.0, on open-meridian 0.38.0, contract 31 (from contract 30, each dataset's
+**Status:** 0.16.1, on open-meridian 0.38.2, contract 31 (from contract 30, each dataset's
 terms and pricing in words, and how a gap in it is recovered; a row key's
 valid time fixed, below; an option chain's raw record kept only when the
 chain changed): one class for

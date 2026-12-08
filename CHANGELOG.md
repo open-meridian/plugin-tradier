@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.1
+
+### Added
+
+- Orders and prices for US stocks whose record names them by ticker alone.
+
+### Changed
+
+- SDK 0.38.2.
+
+### Fixed
+
+- Connection says when Tradier refuses to read an account's orders, such as a 401 for a token that does not reach the account.
+
 ## 0.16.0
 
 - SDK 0.38.0, contract 31: runs on a core of contract 31, which refuses older plugins.
