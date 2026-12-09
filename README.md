@@ -22,7 +22,7 @@ It is the second half of the retail pair, beside
 [meridian-alpaca](https://github.com/open-meridian/plugin-alpaca): both
 pass the same suites of the SDK, unchanged.
 
-**Status:** 0.16.1, on open-meridian 0.38.2, contract 31 (from contract 30, each dataset's
+**Status:** 0.16.1, on open-meridian 0.39.0, contract 31 (from contract 30, each dataset's
 terms and pricing in words, and how a gap in it is recovered; a row key's
 valid time fixed, below; an option chain's raw record kept only when the
 chain changed): one class for
@@ -260,7 +260,14 @@ is), the plugin is a desk's connection to Tradier:
    Tradier's `pre` and `post` sessions have no counterpart among the
    contract's times in force, and Tradier takes no good-till-date order.
 3. Each placement naming the instance is placed at Tradier as an equity
-   order, with the placement's ID as the order's tag. Tradier streams no
+   order, under the symbol its instrument holds under `tradier`, with the
+   placement's ID as the order's tag. An instrument named by its ticker
+   alone, an equity or a fund, is looked up first (`GET /markets/lookup`):
+   the one symbol Tradier lists equal to the ticker, on the exchange the
+   venue master names by Tradier's code, is recorded on the instrument and
+   sent. None equal, as for `BRK.B`, which Tradier lists as `BRK/B`, is
+   rejected `unsupported`, saying why, until a person records Tradier's
+   symbol on the instrument. Tradier streams no
    account's orders on its sandbox, so the plugin reads each account's
    orders every 5 seconds: a fill is the growth in the order's executed
    quantity, at the last fill's price as Tradier states it where the growth

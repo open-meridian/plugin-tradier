@@ -47,3 +47,4 @@
 | A fill on no order | An order placed in Tradier's own web app filled | The desk accepts it to an order or answers it DK |
 | An agent's order refused as live | The connection is not Demo: Environment is Live, or the session reached Tradier's live host | Agents trade only on Sandbox; a person places live orders |
 | Orders **held** | A pause or a stop is in force | Lift it; a stop also cancelled what was working |
+| An order rejected: the record "holds no symbol under tradier" | The instrument holds no Tradier symbol, and Tradier's symbol lookup lists none equal to its ticker, as for a share class Tradier spells `BRK/B` | A person records Tradier's symbol on the instrument, under the source `tradier` |

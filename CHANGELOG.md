@@ -2,17 +2,18 @@
 
 ## 0.16.1
 
-### Added
-
-- Orders and prices for US stocks whose record names them by ticker alone.
-
 ### Changed
 
-- SDK 0.38.2.
+- SDK 0.39.0.
+- An order is sent only under Tradier's symbol on its instrument's record; another source's symbol is no longer sent.
+
+### Added
+
+- Orders and prices for an equity or fund whose record names its US listing by ticker alone; an order is sent under the symbol Tradier lists equal to the ticker.
 
 ### Fixed
 
-- Connection says when Tradier refuses to read an account's orders, such as a 401 for a token that does not reach the account.
+- Connection says when Tradier refuses a read of an account's orders.
 
 ## 0.16.0
 
