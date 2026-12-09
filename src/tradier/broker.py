@@ -10,8 +10,10 @@ their numbers, each a venue account code) and `GET /accounts/{id}/orders`
 (the account's orders this session, with their tags). Custody reads too
 `GET /accounts/{id}/balances`, `GET /accounts/{id}/positions`,
 `GET /accounts/{id}/history` and `GET /markets/quotes` (a holding's kind and
-description). Connectivity places, changes and cancels an equity order with
-`POST /accounts/{id}/orders`, `PUT /accounts/{id}/orders/{order_id}` and
+description). Connectivity looks a ticker up with `GET /markets/lookup`
+(the symbols Tradier lists for it, each on its exchange), and places,
+changes and cancels an equity order with `POST /accounts/{id}/orders`,
+`PUT /accounts/{id}/orders/{order_id}` and
 `DELETE /accounts/{id}/orders/{order_id}`, each form-encoded as Tradier
 takes it.
 
@@ -298,6 +300,19 @@ class Broker:
             "GET",
             "/markets/quotes",
             {"symbols": ",".join(symbols), "greeks": "false"},
+        )
+
+    def lookup(self, ticker: str) -> Answer:
+        """Tradier's symbol lookup (`GET /markets/lookup`): the stocks and
+        ETFs it lists whose symbol starts with `ticker`, each with its
+        exchange's code."""
+        return self._ask(
+            "looking a symbol up",
+            RESPONSES,
+            "lookup",
+            "GET",
+            "/markets/lookup",
+            {"q": ticker, "types": "stock,etf"},
         )
 
     # ── Connectivity's sends ────────────────────────────────────────────

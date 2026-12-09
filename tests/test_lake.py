@@ -106,16 +106,15 @@ async def test_a_forming_day_is_restated_under_one_key_until_final(tmp_path: Pat
     assert len(prices(recorder)) == 3
 
 
-async def test_a_listing_from_another_source_is_joined_spelled_once_and_kept(
+async def test_a_listing_from_another_source_is_named_once_and_kept_never_recorded(
     tmp_path: Path,
 ) -> None:
+    # The listing is named in the plugin's own storage, never recorded on the
+    # instrument under `tradier`: its record holds Tradier's symbol only as
+    # Tradier states it.
     recorder, lake, _ = made(tmp_path)
     await lake.daily([BRK], D8, D8)
-    (joined,) = on(recorder, "ResolveIdentifier")
-    assert [(i.scheme, i.value, i.source) for i in joined.identifiers] == [
-        ("symbol", "BRK.B", "tradier"),
-        ("symbol", "BRK.B", "snaptrade"),
-    ]
+    assert not on(recorder, "ResolveIdentifier")
     assert lake.products.symbols[BRK] == "BRK.B"
     again = recorder.bind(Lake(lake.source, Products(tmp_path / "products.json"), lake.clock_ns))
     assert again.products.symbols == {BRK: "BRK.B"}
@@ -294,18 +293,15 @@ async def test_a_book_instrument_known_only_by_another_sources_identifiers_is_pr
     # Contract v18 as ruled 2026-10-10: a data plugin reads an instrument's record
     # (W3.6). TQQQ is known to the deployment only as a custodian's book
     # holds it -- its CUSIP and the custodian's symbol -- and the lake wants
-    # its close: the plugin reads the record, finds the listing, joins its
-    # own symbol to the record (W3.1) and records the close against the want.
+    # its close: the plugin reads the record, finds the listing, names it in
+    # its own storage, records nothing on the record, and records the close
+    # against the want.
     recorder, lake, _ = made(tmp_path)
     recorder.answer("ObservationsWanted", lambda _: want(TQQQ, business_date="2026-10-08"))
     await recorder.hear(lake, "ObservationsWanted")
     (read,) = on(recorder, "ResolveInstrument")
     assert read.instrument_id == TQQQ and read.as_of_ns > 0
-    (joined,) = on(recorder, "ResolveIdentifier")
-    assert [(i.scheme, i.value, i.source) for i in joined.identifiers] == [
-        ("symbol", "TQQQ", "tradier"),
-        ("symbol", "TQQQ", "snaptrade"),
-    ]
+    assert not on(recorder, "ResolveIdentifier")
     assert not on(recorder, "ReportMissingInstrument") and not on(recorder, "DeclineWant")
     (sent,) = on(recorder, "RecordPrices")
     assert sent.want_id == "WNT-1"

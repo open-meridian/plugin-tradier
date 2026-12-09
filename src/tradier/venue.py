@@ -36,6 +36,12 @@ counts a connection demo only while the setting and this both say
 `sandbox`. The simulated brokerage reaches no venue, so it reports
 `sandbox`.
 
+**The symbol an order is sent under** (SDK 0.39.0) is the one the
+instrument's record holds under `tradier`. For a record naming its listing by
+ticker alone, `listed` asks Tradier's symbol lookup (`GET /markets/lookup`)
+for the stocks and ETFs it lists, each with its exchange's code, and the
+Trader keeps the one row equal to the ticker on the record's listing venue.
+
 **What an order states of its instrument** (SDK 0.32.0): its symbol alone,
 and no currency -- Tradier states none for any order, holding or amount. So
 an order placed in Tradier's own app is resolved by its symbol, and its
@@ -175,29 +181,6 @@ class TradierVenue:
         )
         self._accounts: tuple[str, ...] = ()
         self._read_at: datetime | None = None
-        #: What Tradier last refused or left unanswered of the reads a poll
-        #: makes -- the accounts (""), or an account's orders, by its code --
-        #: until a read of it is answered: Connection's Trading says it.
-        self.unread: dict[str, str] = {}
-
-    def said_unread(self) -> str:
-        """The reads Tradier refused, as Connection's Trading says them."""
-        return "; ".join(
-            f"{code}: the orders were not read: {why}"
-            if code
-            else f"the accounts were not read: {why}"
-            for code, why in sorted(self.unread.items())
-        )
-
-    def _read(self, about: str, work: Callable[[], Any]) -> Any:
-        """A read a poll makes, its refusal kept until one is answered."""
-        try:
-            answer = self._asking(work)
-        except (VenueRefused, VenueUnanswered) as failed:
-            self.unread[about] = str(failed)
-            raise
-        self.unread.pop(about, None)
-        return answer
 
     def _asking(self, work: Callable[[], Any]) -> Any:
         try:
@@ -213,7 +196,7 @@ class TradierVenue:
         now = self.broker.now()
         if self._accounts and self._read_at and now - self._read_at < ACCOUNTS_READ_AGAIN:
             return self._accounts
-        answer = self._read("", self.broker.profile)
+        answer = self._asking(self.broker.profile)
         self._accounts = tuple(
             str(each.get("account_number"))
             for each in listed(answer.value, "profile", "account")
@@ -223,6 +206,16 @@ class TradierVenue:
         )
         self._read_at = now
         return self._accounts
+
+    def listed(self, ticker: str) -> list[tuple[str, str]]:
+        """The stocks and ETFs Tradier's symbol lookup lists for `ticker`,
+        each as Tradier states it: its symbol and its exchange's code."""
+        answer = self._asking(lambda: self.broker.lookup(ticker))
+        return [
+            (str(each.get("symbol") or ""), str(each.get("exchange") or ""))
+            for each in listed(answer.value, "securities", "security")
+            if isinstance(each, dict) and each.get("symbol") and each.get("exchange")
+        ]
 
     def catalogue(self, code: str) -> Catalogue:
         return CATALOGUE
@@ -262,7 +255,7 @@ class TradierVenue:
         )
 
     def orders(self, code: str) -> tuple[list[VenueOrder], str]:
-        answer = self._read(code, lambda: self.broker.orders(code))
+        answer = self._asking(lambda: self.broker.orders(code))
         return [order_of(each) for each in listed(answer.value, "orders", "order")], answer.raw_key
 
     def cancel(self, code: str, order_id: str) -> str:

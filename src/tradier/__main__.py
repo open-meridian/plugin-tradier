@@ -53,12 +53,13 @@ from typing import Any
 import meridian
 from meridian import edge
 from meridian.errors import NotRegistered
+from meridian.plugin.v1 import operations_pb2 as ops
 from meridian.roles import Latency
-from meridian.roles.connectivity import Trader
+from meridian.roles.connectivity import ListedSymbol, Trader
 from meridian.roles.data import option_chains
 
 from .broker import Broker
-from .convert import TICKER_VENUES, spelled, tradier_symbol
+from .convert import SOURCE, TICKER_VENUES, spelled
 from .custody import MARKET_ZONE, Syncer
 from .declaration import DECLARATION, PORT
 from .kinds import Store, tend, windows_from
@@ -479,15 +480,38 @@ class Custodian(Syncer):
 
 class Trading(Trader):
     """The connectivity role's class: the SDK's `Trader` against Tradier (or
-    the simulated brokerage), the account's orders read on a poll. A record
-    holding no `symbol` is placed by its `ticker` under the first of
-    `ticker_venues` it holds one under, a share class as Tradier spells it."""
+    the simulated brokerage), the account's orders read on a poll. An order
+    is sent under the symbol its instrument's record holds under `tradier`.
+    A record holding none, whose listing is named by a `ticker` under one of
+    `ticker_venues`, an equity's or a fund's, is looked up in Tradier's
+    symbol lookup (`listed_symbols`); the SDK resolves the one row equal to
+    the ticker, on the record's listing venue, onto the record, and sends
+    the record's symbol. Where Tradier lists none equal, as for a share class
+    it spells otherwise, a person records Tradier's symbol on the record."""
 
     ticker_venues = TICKER_VENUES
+    ticker_asset_classes = (ops.ASSET_CLASS_EQUITY, ops.ASSET_CLASS_FUND)
 
-    def symbol_of_ticker(self, ticker: str, venue: str) -> str:
-        """The ticker as Tradier spells it: a share class after a slash."""
-        return tradier_symbol(spelled(ticker) or ticker)
+    async def listed_symbols(self, ticker: str, venue: str) -> list[ListedSymbol]:
+        """Tradier's own rows for `ticker` (`GET /markets/lookup`), each on
+        the venue the deployment's venue master names Tradier's exchange code
+        by: a `symbol` under `tradier`, as market data's prints are named. A
+        row on an exchange it names no venue for is left out. Tradier not
+        reached raises, and the SDK says so."""
+        tradier = self.process.account.venue
+        if tradier is None:
+            raise RuntimeError("no Tradier connection is set up")
+        rows = await asyncio.to_thread(tradier.listed, ticker)
+        at_ns = self._clock_ns()
+        venues: dict[str, str] = {}
+        for _, code in rows:
+            if code not in venues:
+                found = await self.resolve_venue(
+                    identifiers=[ops.Identifier(scheme="symbol", value=code, source=SOURCE)],
+                    as_of_ns=at_ns,
+                )
+                venues[code] = str(found.venue.venue_id) if found.found else ""
+        return [ListedSymbol(symbol, venues[code]) for symbol, code in rows if venues[code]]
 
     def __init__(self, process: Process) -> None:
         state, account = process.state, process.account
@@ -516,16 +540,6 @@ class Trading(Trader):
     async def on_stop(self) -> None:
         self.process.stopped()
         await super().on_stop()
-
-    async def poll(self) -> None:
-        """The SDK's poll; then what Tradier refused of its reads, which the
-        poll's own count of the placements does not carry, said on
-        Connection's Trading until a read of it is answered."""
-        await super().poll()
-        venue = self.process.account.venue
-        said = venue.said_unread() if venue is not None else ""
-        if said and not self.shown.error:
-            self.shown.error = said
 
     async def run(self) -> None:
         await asyncio.gather(super().run(), self.process.shared(self))

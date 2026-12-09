@@ -26,7 +26,7 @@ from trading_cases import CODE, Rig, clock
 
 #: Tradier's words for a token that does not reach the account.
 UNAUTHORIZED = f"Unauthorized Account: {CODE}"
-SAID = f"{CODE}: the orders were not read: 401 {UNAUTHORIZED}"
+SAID = f"401 {UNAUTHORIZED}"
 TAB = {"tab": "trading"}
 
 
@@ -81,7 +81,7 @@ def test_a_refused_read_of_the_orders_is_said_on_connection() -> None:
     read = client.call_tool("read_connection").data
     assert read["trading"]["error"] == SAID
     page = client.get(CONNECTION, "admin", **TAB).text
-    assert "Last error" in page and UNAUTHORIZED in page
+    assert UNAUTHORIZED in page
 
 
 def as_drawn() -> Any:
