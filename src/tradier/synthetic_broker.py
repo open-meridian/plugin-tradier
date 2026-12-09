@@ -1,6 +1,6 @@
 """Synthetic Tradier's brokerage API: a simulated brokerage behind the shapes of
 Tradier's user profile and an account's balances, positions, history and
-orders, and its quotes' security types, for sample data, the tests and
+orders, its quotes' security types and its symbol lookup, for sample data, the tests and
 `make e2e` (from 0.6.0; the account's balances, positions and history from
 0.7.0).
 
@@ -93,6 +93,16 @@ OUTSIDE_ID = 9000001
 DEPOSIT = Decimal("100000.00")
 #: Each synthetic symbol's security type, as Tradier's quote states it.
 TYPES = {"AAPL": "stock", "SPY": "etf"}
+#: What its symbol lookup lists, as Tradier's does: each symbol, its
+#: exchange's code (Tradier's letters) and its type. Berkshire's B shares
+#: as Tradier spells them; SYNOTC on "V", OTC, outside the plugin's table.
+LISTED = (
+    ("AAPL", "Q", "stock"),
+    ("BRK/B", "N", "stock"),
+    ("SPY", "P", "etf"),
+    ("SYNOTC", "V", "stock"),
+    ("TQQQ", "Q", "etf"),
+)
 WORKING = ("open", "partially_filled", "pending", ODD_STATUS)
 
 
@@ -272,6 +282,8 @@ class SyntheticBroker:
         query = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
         if method == "GET" and path == "/markets/quotes":
             return _ok(self._quotes(query.get("symbols", "")))
+        if method == "GET" and path == "/markets/lookup":
+            return _ok(_lookup(query.get("q", ""), query.get("types", "")))
         if method == "GET" and path == "/user/profile":
             return _ok(
                 {
@@ -554,6 +566,20 @@ class SyntheticBroker:
             if symbol
         ]
         return {"quotes": {"quote": quoted if len(quoted) != 1 else quoted[0]}}
+
+
+def _lookup(q: str, types: str) -> dict[str, Any]:
+    """Tradier's symbol lookup: the securities whose symbol starts with `q`,
+    of the types asked; one as the one object, none as null."""
+    kinds = {t for t in types.split(",") if t}
+    rows = [
+        {"symbol": symbol, "exchange": code, "type": kind, "description": f"{symbol} (synthetic)"}
+        for symbol, code, kind in LISTED
+        if q and symbol.startswith(q.upper()) and (not kinds or kind in kinds)
+    ]
+    if not rows:
+        return {"securities": None}
+    return {"securities": {"security": rows if len(rows) != 1 else rows[0]}}
 
 
 def _ok(value: Any) -> Response:

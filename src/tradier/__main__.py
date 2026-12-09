@@ -53,12 +53,13 @@ from typing import Any
 import meridian
 from meridian import edge
 from meridian.errors import NotRegistered
+from meridian.plugin.v1 import operations_pb2 as ops
 from meridian.roles import Latency
-from meridian.roles.connectivity import Trader
+from meridian.roles.connectivity import ListedSymbol, Trader
 from meridian.roles.data import option_chains
 
 from .broker import Broker
-from .convert import spelled
+from .convert import TICKER_VENUES, spelled
 from .custody import MARKET_ZONE, Syncer
 from .declaration import DECLARATION, PORT
 from .kinds import Store, tend, windows_from
@@ -479,7 +480,27 @@ class Custodian(Syncer):
 
 class Trading(Trader):
     """The connectivity role's class: the SDK's `Trader` against Tradier (or
-    the simulated brokerage), the account's orders read on a poll."""
+    the simulated brokerage), the account's orders read on a poll. An order
+    is sent under the symbol its instrument's record holds under `tradier`.
+    A record holding none, whose listing is named by a `ticker` under one of
+    `ticker_venues`, an equity's or a fund's, is looked up in Tradier's
+    symbol lookup (`listed_symbols`); the SDK resolves the one row equal to
+    the ticker, on the record's listing venue, onto the record, and sends
+    the record's symbol. Where Tradier lists none equal, as for a share class
+    it spells otherwise, a person records Tradier's symbol on the record."""
+
+    ticker_venues = TICKER_VENUES
+    ticker_asset_classes = (ops.ASSET_CLASS_EQUITY, ops.ASSET_CLASS_FUND)
+
+    async def listed_symbols(self, ticker: str, venue: str) -> list[ListedSymbol]:
+        """Tradier's own rows for `ticker` (`GET /markets/lookup`), each on
+        its exchange's MIC and on the US composite where the exchange is in
+        the plugin's table (`venue.EXCHANGES`); a row on any other exchange
+        is left out. Tradier not reached raises, and the SDK says so."""
+        tradier = self.process.account.venue
+        if tradier is None:
+            raise RuntimeError("no Tradier connection is set up")
+        return await asyncio.to_thread(tradier.listed, ticker)
 
     def __init__(self, process: Process) -> None:
         state, account = process.state, process.account

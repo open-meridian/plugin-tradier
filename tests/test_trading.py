@@ -94,7 +94,10 @@ def test_a_restart_never_sends_a_placement_twice(tmp_path: Path) -> None:
     brokerage = SyntheticBroker(clock, tmp_path / "synthetic-venue" / "orders.json")
     recorder = Recorder("tradier")
     rig = placed(recorder, quantity="200", sent=sent, broker=brokerage)
-    assert list(Sent(tmp_path / "trading" / "sent.json")) == ["PLC-01JAE00000000000000000001"]
+    assert list(Sent(tmp_path / "trading" / "sent.json")) == [
+        "PLC-01JAE00000000000000000001",
+        "symbol:PLC-01JAE00000000000000000001:AAPL",
+    ]
     # Started again, the book still holding the placement queued.
     again = Recorder("tradier")
     restarted = Rig(

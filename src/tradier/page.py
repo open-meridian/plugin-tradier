@@ -369,27 +369,33 @@ def _mode(mode: object) -> str:
     return str(mode).removeprefix("OBSERVATION_MODE_").lower()
 
 
-def status(read: ConnectionRead) -> dict[str, str]:
-    """The head's status, the role's Connection words."""
+def status(read: ConnectionRead, refused: str | None = None) -> dict[str, str]:
+    """The head's status, the role's Connection words; a read of the
+    brokerage Tradier refused (`refused`, else the record's Trading's
+    error) warns as market data's does."""
+    if refused is None:
+        refused = read.trading.error if read.trading else ""
     if read.mode == "Sample data":
         return {"state": "ok", "label": "Sample data"}
     if read.mode == "No key":
         return {"state": "warn", "label": "No key"}
     if not read.entitled_at_vendor:
         return {"state": "error", "label": "Not answering"}
-    return {"state": "warn" if read.last_error else "ok", "label": "Answering"}
+    return {"state": "warn" if read.last_error or refused else "ok", "label": "Answering"}
 
 
 def figures(state: State) -> list[meridian.Figure]:
     """The data role's figures, in its order (`meridian.roles.data`); Tradier
     reports none of its own."""
     read = connection_read(state)
-    word = status(read)["label"]
+    refused = state.trader.shown.error if state.trader is not None else ""
+    word = status(read, refused)["label"]
     connection: Any = word
     if word == "Not answering":
         connection = meridian.Figure("", word, state="error", why=read.detail[:200])
-    elif word == "Answering" and read.last_error:
-        connection = meridian.Figure("", word, state="warn", why=read.last_error[:200])
+    elif word == "Answering" and (read.last_error or refused):
+        why = read.last_error or refused
+        connection = meridian.Figure("", word, state="warn", why=why[:200])
     served = datasets_read(state).served
     ok = [s for s in served if s.entitled_at_vendor.startswith("Yes")]
     entitled: Any = None

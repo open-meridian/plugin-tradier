@@ -56,6 +56,12 @@ from meridian.plugin.v1.operations_pb2 import AsReported
 from .vendor import NS, Fetched
 
 SOURCE = "tradier"
+#: The platform venue master's US composite: every US exchange's listings.
+US_COMPOSITE = "VEN-01M5XZVVMW5WSASNRRYCFJG0JN"
+# The venues a record's ticker is read under, preferred first: the platform
+# venue master's US composite (a VEN- ID), then the US exchanges by MIC, each
+# resolved through the venue master. Tradier names no routing set of its own.
+TICKER_VENUES = (US_COMPOSITE, "XNYS", "XNAS", "ARCX", "XASE", "BATS", "IEXG")
 NEW_YORK = ZoneInfo("America/New_York")
 #: The session's close, the daily dataset's day end: 16:00 New York.
 DAY_END_MINUTE = 16 * 60

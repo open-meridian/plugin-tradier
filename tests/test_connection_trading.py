@@ -51,7 +51,13 @@ def test_trading_is_connections_and_its_tool_reads_the_same(tmp_path: Path) -> N
     assert "Sample data" in page
     data = client.call_tool("read_connection").data["trading"]
     assert data["accounts"] == [
-        {"venue_account_code": CODE, "trading": False, "order_types": [], "mapped": True}
+        {
+            "venue_account_code": CODE,
+            "trading": False,
+            "order_types": [],
+            "mapped": True,
+            "trading_instruction": "active",
+        }
     ]
 
 

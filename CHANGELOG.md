@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.16.1
+
+### Added
+
+- Orders and prices for an equity or fund whose record names its US listing by ticker alone. The symbol Tradier lists equal to the ticker is recorded on the instrument, then sent. Where Tradier lists none equal, the order is refused and nothing is sent, until a person records Tradier's symbol on the instrument under the `tradier` source.
+
+### Changed
+
+- SDK 0.39.0.
+- An order is sent only under Tradier's symbol on its instrument's record; another source's symbol is no longer sent.
+
+### Fixed
+
+- Connection says when Tradier refuses a read of an account's orders.
+
 ## 0.16.0
 
 - SDK 0.38.0, contract 31: runs on a core of contract 31, which refuses older plugins.
