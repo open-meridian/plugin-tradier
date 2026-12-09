@@ -91,12 +91,11 @@ nothing links.
 As a connectivity plugin it places the orders your execution plugin (an
 `ems`) sends it at Tradier, in the account its code names, and reports what
 Tradier did with each: acknowledged, rejected, replaced, cancelled, filled.
-Each order is sent under the symbol its instrument holds under `tradier`. An
-instrument named by its ticker alone is looked up in Tradier's symbol
-lookup: the one symbol Tradier lists equal to the ticker, on its listing
-exchange, is recorded on the instrument and then sent. Where Tradier lists
-none, the order is rejected, saying why, until a person records Tradier's
-symbol on the instrument.
+Each order is sent under the symbol its instrument holds under `tradier`.
+For an instrument named by its ticker alone, Tradier's symbol lookup is
+asked first: the one symbol it lists equal to the ticker is recorded on the
+instrument, then sent. Where it lists none equal, the order is rejected,
+saying why, until a person records Tradier's symbol on the instrument.
 Tradier streams no account's orders on its sandbox, so the plugin reads each account's orders every 5 seconds: a fill is the growth in the order's executed quantity. Every fill carries the deployment's settlement date for it, and
 waits for it rather than go with a guess. An order placed in Tradier's own web app is
 never recorded as an order: its fills are reported on no order, for your

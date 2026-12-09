@@ -13,22 +13,24 @@ exchange, nothing reaching Tradier."""
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
 from meridian.plugin.v1 import operations_pb2 as ops
-from meridian.roles.connectivity import Trader
+from meridian.roles.connectivity import ListedSymbol, Trader
 from meridian.suites import Recorder
 
 from tradier.__main__ import Process, Trading
+from tradier.broker import Answer
+from tradier.convert import US_COMPOSITE
 from tradier.lake import Lake
+from tradier.venue import EXCHANGES, TradierVenue
 from trading_cases import INSTRUMENT, Rig, placement
 
 from conftest import Clock, synthetic_lake
 
-#: The platform venue master's US composite, the venue a platform-minted US
-#: equity's ticker is held under until its primary listing's MIC is stated.
-US_COMPOSITE = "VEN-01M5XZVVMW5WSASNRRYCFJG0JN"
 #: Exchanges' venue master IDs, as the venue master answers their MICs here.
 NASDAQ = "VEN-01M5XZVVMW5WSASNRRYCFJ0NAS"
 NYSE = "VEN-01M5XZVVMW5WSASNRRYCFJ0NYS"
@@ -37,9 +39,6 @@ ARCA = "VEN-01M5XZVVMW5WSASNRRYCFJ0ARC"
 ELSEWHERE = "VEN-01M5XZVVMW5WSASNRRYCFJ0LSE"
 #: Each MIC's venue master ID, as ResolveVenue answers it here.
 VENUES = {"XNAS": NASDAQ, "XNYS": NYSE, "ARCX": ARCA, "XLON": ELSEWHERE}
-#: Tradier's exchange codes the deployment's venue master holds, each a
-#: `symbol` under `tradier`, as market data's prints are named.
-TRADIER_CODES = {"Q": NASDAQ, "N": NYSE, "P": ARCA}
 HELD = "the instrument's record holds no symbol under tradier"
 #: Why a record holding a ticker under no venue listed is not placed.
 NO_TICKER = f"{HELD}, and no ticker under a venue this connection routes to"
@@ -63,11 +62,7 @@ def ticker_only(
 
 def venue_of(params: Any) -> ops.ResolveVenueResult:
     (named,) = params.identifiers
-    if named.scheme == "iso10383":
-        known = VENUES.get(named.value, "")
-    else:
-        assert (named.scheme, named.source) == ("symbol", "tradier"), named
-        known = TRADIER_CODES.get(named.value, "")
+    known = VENUES.get(named.value, "") if named.scheme == "iso10383" else ""
     return ops.ResolveVenueResult(found=bool(known), venue=ops.VenueRecord(venue_id=known))
 
 
@@ -193,18 +188,74 @@ def test_a_share_class_whose_tradier_symbol_a_person_recorded_is_sent_under_it()
     assert sent_symbols(rig) == ["BRK/B"]
 
 
-def test_a_ticker_under_the_us_composite_is_refused_tradier_listing_its_exchange() -> None:
-    # Tradier names a listing's exchange, never a composite: its row on
-    # Nasdaq is not on the record's listing venue.
-    recorder, rig, _ = placed_for(ticker_only("AAPL", US_COMPOSITE))
-    assert looked_up(rig) and sent_symbols(rig) == []
-    assert rejected_why(recorder, rig) == none_equal("AAPL")
+def test_a_ticker_under_the_us_composite_is_sent_as_the_symbol_resolved() -> None:
+    # Tradier names a listing's exchange, never the composite: the plugin
+    # answers each row on its exchange's MIC and on the US composite too.
+    recorder, rig, book = placed_for(ticker_only("AAPL", US_COMPOSITE))
+    (resolved,) = recorder.on("ResolveIdentifier")
+    assert [(i.value, i.source) for i in resolved.identifiers] == [
+        ("AAPL", US_COMPOSITE),
+        ("AAPL", "tradier"),
+    ]
+    assert symbols_held(book) == [("AAPL", "tradier")]
+    assert sent_symbols(rig) == ["AAPL"]
 
 
-def test_a_row_on_an_exchange_the_venue_master_does_not_name_is_left_out() -> None:
+def test_no_venue_is_asked_by_tradiers_exchange_code() -> None:
+    recorder, rig, _ = placed_for(ticker_only("AAPL", "XNAS"))
+    assert sent_symbols(rig) == ["AAPL"]
+    asked = [(i.scheme, i.source) for p in recorder.on("ResolveVenue") for i in p.identifiers]
+    assert ("symbol", "tradier") not in asked
+
+
+def test_a_row_on_an_exchange_outside_the_table_is_left_out() -> None:
+    # SYNOTC is listed on "V", Tradier's "OTC other".
     recorder, rig, _ = placed_for(ticker_only("SYNOTC", "XNAS"))
     assert sent_symbols(rig) == []
     assert rejected_why(recorder, rig) == none_equal("SYNOTC")
+
+
+def test_tradiers_exchange_codes_are_mapped_to_five_mics() -> None:
+    assert EXCHANGES == {"A": "XASE", "N": "XNYS", "P": "ARCX", "Q": "XNAS", "Z": "BATS"}
+
+
+class Looked:
+    """A brokerage whose symbol lookup answers `value`."""
+
+    synthetic = True
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def lookup(self, ticker: str) -> Answer:
+        return Answer(self.value, "raw", datetime.now(UTC))
+
+
+def row(symbol: str, code: str) -> dict[str, str]:
+    return {"symbol": symbol, "exchange": code, "type": "stock", "description": symbol}
+
+
+@pytest.mark.parametrize(
+    ("said", "rows"),
+    [
+        (
+            {"securities": {"security": [row("AAPL", "Q"), row("AAPLX", "V")]}},
+            [ListedSymbol("AAPL", "XNAS"), ListedSymbol("AAPL", US_COMPOSITE)],
+        ),
+        (
+            {"securities": {"security": row("SPY", "P")}},
+            [ListedSymbol("SPY", "ARCX"), ListedSymbol("SPY", US_COMPOSITE)],
+        ),
+        ({"securities": None}, []),
+        ({"securities": "null"}, []),
+    ],
+    ids=["several", "one", "none", "none-as-text"],
+)
+def test_each_shape_of_the_lookup_is_answered_by_the_table(
+    said: Any, rows: list[ListedSymbol]
+) -> None:
+    venue = TradierVenue(Looked(said))  # type: ignore[arg-type]
+    assert venue.listed("AAPL") == rows
 
 
 def test_a_ticker_under_a_venue_not_listed_is_rejected_with_nothing_sent() -> None:

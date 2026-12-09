@@ -261,13 +261,13 @@ is), the plugin is a desk's connection to Tradier:
    contract's times in force, and Tradier takes no good-till-date order.
 3. Each placement naming the instance is placed at Tradier as an equity
    order, under the symbol its instrument holds under `tradier`, with the
-   placement's ID as the order's tag. An instrument named by its ticker
-   alone, an equity or a fund, is looked up first (`GET /markets/lookup`):
-   the one symbol Tradier lists equal to the ticker, on the exchange the
-   venue master names by Tradier's code, is recorded on the instrument and
-   sent. None equal, as for `BRK.B`, which Tradier lists as `BRK/B`, is
-   rejected `unsupported`, saying why, until a person records Tradier's
-   symbol on the instrument. Tradier streams no
+   placement's ID as the order's tag. For an instrument named by its ticker
+   alone, an equity or a fund, Tradier's symbol lookup is asked first
+   (`GET /markets/lookup`): the one symbol it lists equal to the ticker is
+   recorded on the instrument and sent. Where it lists none equal (Tradier
+   lists `BRK.B` as `BRK/B`), the placement is rejected `unsupported`,
+   saying why, until a person records Tradier's symbol on the instrument.
+   Tradier streams no
    account's orders on its sandbox, so the plugin reads each account's
    orders every 5 seconds: a fill is the growth in the order's executed
    quantity, at the last fill's price as Tradier states it where the growth

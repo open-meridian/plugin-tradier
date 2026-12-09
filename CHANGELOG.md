@@ -2,14 +2,14 @@
 
 ## 0.16.1
 
+### Added
+
+- Orders and prices for an equity or fund whose record names its US listing by ticker alone. The symbol Tradier lists equal to the ticker is recorded on the instrument, then sent. Where Tradier lists none equal, the order is refused and nothing is sent, until a person records Tradier's symbol on the instrument under the `tradier` source.
+
 ### Changed
 
 - SDK 0.39.0.
 - An order is sent only under Tradier's symbol on its instrument's record; another source's symbol is no longer sent.
-
-### Added
-
-- Orders and prices for an equity or fund whose record names its US listing by ticker alone; an order is sent under the symbol Tradier lists equal to the ticker.
 
 ### Fixed
 

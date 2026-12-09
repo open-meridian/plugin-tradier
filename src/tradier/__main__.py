@@ -59,7 +59,7 @@ from meridian.roles.connectivity import ListedSymbol, Trader
 from meridian.roles.data import option_chains
 
 from .broker import Broker
-from .convert import SOURCE, TICKER_VENUES, spelled
+from .convert import TICKER_VENUES, spelled
 from .custody import MARKET_ZONE, Syncer
 from .declaration import DECLARATION, PORT
 from .kinds import Store, tend, windows_from
@@ -494,24 +494,13 @@ class Trading(Trader):
 
     async def listed_symbols(self, ticker: str, venue: str) -> list[ListedSymbol]:
         """Tradier's own rows for `ticker` (`GET /markets/lookup`), each on
-        the venue the deployment's venue master names Tradier's exchange code
-        by: a `symbol` under `tradier`, as market data's prints are named. A
-        row on an exchange it names no venue for is left out. Tradier not
-        reached raises, and the SDK says so."""
+        its exchange's MIC and on the US composite where the exchange is in
+        the plugin's table (`venue.EXCHANGES`); a row on any other exchange
+        is left out. Tradier not reached raises, and the SDK says so."""
         tradier = self.process.account.venue
         if tradier is None:
             raise RuntimeError("no Tradier connection is set up")
-        rows = await asyncio.to_thread(tradier.listed, ticker)
-        at_ns = self._clock_ns()
-        venues: dict[str, str] = {}
-        for _, code in rows:
-            if code not in venues:
-                found = await self.resolve_venue(
-                    identifiers=[ops.Identifier(scheme="symbol", value=code, source=SOURCE)],
-                    as_of_ns=at_ns,
-                )
-                venues[code] = str(found.venue.venue_id) if found.found else ""
-        return [ListedSymbol(symbol, venues[code]) for symbol, code in rows if venues[code]]
+        return await asyncio.to_thread(tradier.listed, ticker)
 
     def __init__(self, process: Process) -> None:
         state, account = process.state, process.account

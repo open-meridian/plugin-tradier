@@ -39,8 +39,12 @@ counts a connection demo only while the setting and this both say
 **The symbol an order is sent under** (SDK 0.39.0) is the one the
 instrument's record holds under `tradier`. For a record naming its listing by
 ticker alone, `listed` asks Tradier's symbol lookup (`GET /markets/lookup`)
-for the stocks and ETFs it lists, each with its exchange's code, and the
-Trader keeps the one row equal to the ticker on the record's listing venue.
+for the stocks and ETFs it lists, each with its exchange's code. A row on an
+exchange in `EXCHANGES` is answered on that exchange's MIC and on the US
+composite, which holds every US exchange's listings. The composite row is
+this plugin's own: Tradier names an exchange, never the composite. A row on
+any other code (OTC among them) is answered on no venue. The Trader keeps
+the one row equal to the ticker on the record's listing venue.
 
 **What an order states of its instrument** (SDK 0.32.0): its symbol alone,
 and no currency -- Tradier states none for any order, holding or amount. So
@@ -62,15 +66,31 @@ from meridian.roles.connectivity import (
     Asked,
     Catalogue,
     Change,
+    ListedSymbol,
     VenueOrder,
     VenueRefused,
     VenueUnanswered,
 )
 
 from .broker import Broker, BrokerError, Unanswered
+from .convert import US_COMPOSITE
 from .kinds import TRADING
 
 SOURCE = "tradier"
+#: The ISO 10383 MIC of each exchange code a lookup row's `exchange` states,
+#: for the US exchanges that list equities and funds. Codes and names:
+#: Tradier's exchange codes,
+#: https://docs.tradier.com/brokerage-api/market-data/exchange-codes (read
+#: 2026-12-09). MICs: the ISO 10383 MIC list,
+#: https://www.iso20022.org/sites/default/files/ISO10383_MIC/ISO10383_MIC.csv
+#: (read 2026-12-09). Any other code (OTC among them) answers no row.
+EXCHANGES = {
+    "A": "XASE",  # NYSE American: NYSE AMERICAN LLC
+    "N": "XNYS",  # NYSE: NEW YORK STOCK EXCHANGE, INC.
+    "P": "ARCX",  # NYSE Arca: NYSE ARCA
+    "Q": "XNAS",  # NASDAQ OMX: NASDAQ - ALL MARKETS
+    "Z": "BATS",  # CBOE BZX (formerly BATS): CBOE BZX U.S. EQUITIES EXCHANGE
+}
 #: Tradier's brokerage API hosts, by the environment each is (contract v26).
 LIVE_HOSTS = ("api.tradier.com",)
 SANDBOX_HOSTS = ("sandbox.tradier.com",)
@@ -207,15 +227,20 @@ class TradierVenue:
         self._read_at = now
         return self._accounts
 
-    def listed(self, ticker: str) -> list[tuple[str, str]]:
-        """The stocks and ETFs Tradier's symbol lookup lists for `ticker`,
-        each as Tradier states it: its symbol and its exchange's code."""
+    def listed(self, ticker: str) -> list[ListedSymbol]:
+        """Tradier's rows for `ticker` in its symbol lookup: each stock or
+        ETF on an exchange in `EXCHANGES`, under its symbol, on that
+        exchange's MIC and on the US composite (above); none on any other
+        code. Tradier not reached raises."""
         answer = self._asking(lambda: self.broker.lookup(ticker))
-        return [
-            (str(each.get("symbol") or ""), str(each.get("exchange") or ""))
-            for each in listed(answer.value, "securities", "security")
-            if isinstance(each, dict) and each.get("symbol") and each.get("exchange")
-        ]
+        rows: list[ListedSymbol] = []
+        for each in listed(answer.value, "securities", "security"):
+            said = each if isinstance(each, dict) else {}
+            symbol = str(said.get("symbol") or "")
+            mic = EXCHANGES.get(str(said.get("exchange") or ""))
+            if symbol and mic:
+                rows += [ListedSymbol(symbol, mic), ListedSymbol(symbol, US_COMPOSITE)]
+        return rows
 
     def catalogue(self, code: str) -> Catalogue:
         return CATALOGUE

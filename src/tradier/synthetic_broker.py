@@ -95,7 +95,7 @@ DEPOSIT = Decimal("100000.00")
 TYPES = {"AAPL": "stock", "SPY": "etf"}
 #: What its symbol lookup lists, as Tradier's does: each symbol, its
 #: exchange's code (Tradier's letters) and its type. Berkshire's B shares
-#: as Tradier spells them; SYNOTC on an exchange no venue is named for.
+#: as Tradier spells them; SYNOTC on "V", OTC, outside the plugin's table.
 LISTED = (
     ("AAPL", "Q", "stock"),
     ("BRK/B", "N", "stock"),
