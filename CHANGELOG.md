@@ -3,6 +3,7 @@
 ## Unreleased
 
 - SDK 0.40.1: an order cancelled before it was sent, while trading was paused or stopped, is cancelled and never sent; it was sent when trading resumed.
+- From SDK 0.40.0 a fill's ID is derived from the fill alone. A fill of an order made outside the platform, reported by the earlier version just before it stopped, can be reported again. After upgrading, compare such orders' fills in the book with the broker's. The SDK's 0.40.1 notes list its other fixes and known faults.
 
 ## 0.16.1
 
