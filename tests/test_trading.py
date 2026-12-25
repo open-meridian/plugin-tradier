@@ -14,6 +14,7 @@ from typing import Any
 from meridian.operations import as_decimal
 from meridian.plugin.v1 import operations_pb2 as ops
 from meridian.roles.connectivity import Sent, Watched, execution_id, fill_price
+from meridian.roles.connectivity.testing import money
 from meridian.suites import Recorder
 
 from tradier import synthetic_broker
@@ -61,7 +62,9 @@ def test_fills_are_tradiers_last_fills_and_derived() -> None:
     run(rig.poll(2))
     fills = recorder.on("ReportExecution")
     assert [as_decimal(f.quantity) for f in fills] == [Decimal(4), Decimal(6)]
-    assert [f.venue_execution_id for f in fills] == ["1:4", "1:10"]
+    ids = [f.venue_execution_id for f in fills]
+    assert len(set(ids)) == 2 and all(each.startswith("d1:") for each in ids)
+    assert all(f.execution_id_source == ops.EXECUTION_ID_SOURCE_DERIVED for f in fills)
     assert all(f.kind == ops.EXECUTION_KIND_VENUE_REPORTED for f in fills)
     assert all(f.computed_settlement_date == "2026-09-30" for f in fills)
     assert all(as_decimal(f.price.amount) == Decimal(230) for f in fills)
@@ -76,7 +79,7 @@ def test_a_fill_missed_between_reads_is_inferred_from_the_averages() -> None:
     run(rig.poll())
     (fill,) = recorder.on("ReportExecution")
     assert fill.kind == ops.EXECUTION_KIND_INFERRED and as_decimal(fill.quantity) == 10
-    assert fill.venue_execution_id == "1:10"
+    assert fill.venue_execution_id.startswith("d1:")
 
 
 def test_a_send_never_answered_is_asked_about_never_sent_again() -> None:
@@ -210,6 +213,51 @@ def test_a_pause_holds_a_placement_back_until_lifted() -> None:
     assert recorder.on("ReportPlacement") == []
     run(rig.instruct(ops.TRADING_INSTRUCTION_VALUE_ACTIVE))
     assert events(recorder) == ["PLACEMENT_EVENT_ACKNOWLEDGED"]
+
+
+def test_a_limit_is_replaced_after_a_partial_fill() -> None:
+    """Tradier's change takes no quantity (`replace_quantity`), so 50 of 200
+    filled does not stop a new limit being sent, stating none."""
+    recorder = Recorder("tradier")
+    rig = placed(recorder, quantity="200")
+    rig.brokerage.held["orders"][-1] |= {
+        "status": "pending",
+        "exec_quantity": "50",
+        "last_fill_quantity": "50",
+        "avg_fill_price": "230",
+        "last_fill_price": "230",
+        "remaining_quantity": "150",
+    }
+    run(rig.poll())
+    (filled,) = recorder.on("ReportExecution")
+    assert as_decimal(filled.quantity) == 50
+    held = placement(quantity="200", state=ops.PLACEMENT_STATE_WORKING, venue_order_id="1")
+    asked = asking(held, ops.PLACEMENT_CHANGE_KIND_REPLACE, limit_price=money("229"))
+    rig.holds(asked)
+    run(rig.hear(asked))
+    assert events(recorder)[-1] == "PLACEMENT_EVENT_REPLACED"
+    assert rig.brokerage.held["orders"][-1]["price"] == "229"
+
+
+def test_a_cancel_asked_while_paused_ends_the_placement_unsent_its_record_kept() -> None:
+    """A placement a pause holds back, then cancelled: told cancelled, never
+    sent when trading resumes, and why kept in the plugin's storage."""
+    recorder = Recorder("tradier")
+    rig = Rig(recorder)
+    run(rig.instruct(ops.TRADING_INSTRUCTION_VALUE_PAUSE))
+    held = placement()
+    rig.holds(held)
+    run(rig.hear(held))
+    asked = asking(held, ops.PLACEMENT_CHANGE_KIND_CANCEL)
+    rig.holds(asked)
+    run(rig.hear(asked))
+    run(rig.instruct(ops.TRADING_INSTRUCTION_VALUE_ACTIVE))
+    run(rig.poll())
+    (told,) = recorder.on("ReportPlacement")
+    assert told.event == ops.PLACEMENT_EVENT_CANCELLED
+    kept = rig.store.get(told.raw_record.key)
+    assert kept is not None and kept["call"] == "stating what was not sent"
+    assert "POST" not in [method for method, _ in rig.brokerage.asked]
 
 
 def test_enabling_trading_publishes_the_catalogue(tmp_path: Path) -> None:

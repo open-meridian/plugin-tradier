@@ -225,14 +225,13 @@ async def accepted_then_filled(recorder: Recorder) -> None:
     created = placement(
         ACCEPTED, quantity="2", state=ops.PLACEMENT_STATE_FILLED, venue_order_id=venue_order
     )
-    matched = ops.Execution(
-        execution_id=first.execution_id,
-        order_id=created.order_id,
-        placement_id=ACCEPTED,
-        venue_order_id=venue_order,
-        venue_execution_id=first.venue_execution_id,
-        state=ops.EXECUTION_STATE_MATCHED,
-    )
+    # The book holds the first fill on the placement, where the Trader reads
+    # what is booked before it reports the next (SDK 0.40.0).
+    first.order_id, first.placement_id = created.order_id, ACCEPTED
+    first.state = ops.EXECUTION_STATE_MATCHED
+    matched = ops.Execution()
+    matched.CopyFrom(first)
+    rig.holds(created)
     await rig.hear(created)
     recorder.answer("ExecutionRecorded", lambda _: ops.ExecutionRecordedEvent(execution=matched))
     await recorder.hear(rig.trader, "ExecutionRecorded")
