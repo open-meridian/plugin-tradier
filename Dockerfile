@@ -8,7 +8,7 @@
 #
 # BASE is for building against a base made locally rather than a released one.
 # The release by its tag and its digest, the image exactly; move both together.
-ARG BASE=ghcr.io/open-meridian/plugin-python:0.39.0@sha256:2af5b9f578948f7709cb37ae177b540fcabd1f55682fe4228bac205d4a1d6be3
+ARG BASE=ghcr.io/open-meridian/plugin-python:0.40.1@sha256:dfc4f2c63edc54e8bea927d98004b19596963beea006603d6b310b0fd1df7149
 FROM ${BASE}
 WORKDIR /plugin
 # Installed from a mount rather than copied, so the image holds the installed

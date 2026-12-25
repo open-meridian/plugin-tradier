@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- SDK 0.40.1: an order cancelled before it was sent, while trading was paused or stopped, is cancelled and never sent; it was sent when trading resumed.
+
 ## 0.16.1
 
 ### Added

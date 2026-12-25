@@ -190,6 +190,9 @@ class TradierVenue:
     sides: dict[int, str] = SIDES
     sides_said: dict[str, int] = SIDES_SAID
     source: str = SOURCE
+    #: Tradier's change of an order takes no quantity (above), so a replace of
+    #: its limit alone is sent after a partial fill.
+    replace_quantity: str = "none"
 
     def __init__(self, broker: Broker) -> None:
         self.broker = broker
